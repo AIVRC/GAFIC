@@ -44,7 +44,3 @@ as well as their human bounding boxes under the folder
 
 ### Requirements
 Please see [``requirement.txt``](./requirements.txt).
-
-## Acknowledgement<a name="codesource"></a> 
-
-This implementation borrows from [GAICD](https://github.com/HuiZeng/Grid-Anchor-based-Image-Cropping-Pytorch).
