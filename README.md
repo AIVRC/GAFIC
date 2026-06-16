@@ -2,7 +2,7 @@
 
 This is the official repository for the following paper:
 
-> **Global Attention-fused Image Cropping with Attention-guided and Global-aligned Crop Evaluator** [[arxiv]](link)
+> **Global Attention-fused Image Cropping with Attention-guided and Global-aligned Crop Evaluator** <!--[[arxiv]](link)-->
 >
 > Haotian Yang, Zhile Yang, Mubai Li, Kin-Man Lam, Senior Member, IEEE, Xin Sun, Senior Member, IEEE<br>
 > 
@@ -38,9 +38,9 @@ as well as their human bounding boxes under the folder
 
 3. Run ``generate_pseudo_heatmap_GAFIC.py`` to generate pseudo heatmaps for GAICD or CPC dataset. 
 
-4. Install the RoI&RoDAlign libraries following the instruction of [GAICD](https://github.com/HuiZeng/Grid-Anchor-based-Image-Cropping-Pytorch).
+<!-- 4. Install the RoI&RoDAlign libraries following the instruction of [GAICD](https://github.com/HuiZeng/Grid-Anchor-based-Image-Cropping-Pytorch). -->
 
-5. Run ``train_GAFIC.py`` to train a new model on GAICD dataset (*resp.*, CPC dataset).
+4. Run ``train_GAFIC.py`` to train a new model on GAICD dataset (*resp.*, CPC dataset).
 
 ### Requirements
 Please see [``requirement.txt``](./requirements.txt).

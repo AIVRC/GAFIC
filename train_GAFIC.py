@@ -17,7 +17,7 @@ import torchvision.transforms as transforms
 from PIL import Image
 import math
 
-from cropping_model import HumanCentricCroppingModel
+from cropping_model import GAFICModel
 from cropping_model import score_regression_loss, score_rank_loss, \
     score_weighted_regression_loss, listwise_view_ranking_loss
 from cropping_dataset import GAICDataset
@@ -303,7 +303,7 @@ if __name__ == '__main__':
             shutil.copy(file, cfg.exp_path)
             print('backup', file)
     # net = GlobalCentricCroppingModel(loadweights=True, cfg=cfg)
-    net = HumanCentricCroppingModel(loadweights=True, cfg=cfg)
+    net = GAFICModel(loadweights=True, cfg=cfg)
     net = net.to(device)
     trainer = Trainer(net)
     trainer.run()

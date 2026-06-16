@@ -347,9 +347,9 @@ class GraphResoningModule(nn.Module):
         return part_feat, heat_map, score
 
 # 这个网络结构用作gaic
-class HumanCentricCroppingModel(nn.Module):
+class GAFICModel(nn.Module):
     def __init__(self, loadweights=True, cfg=None):
-        super(HumanCentricCroppingModel, self).__init__()
+        super(GAFICModel, self).__init__()
         if cfg is None:
             from config_GAICD import cfg
         reduce_dim = cfg.reduced_dim
@@ -432,9 +432,9 @@ class HumanCentricCroppingModel(nn.Module):
         score = rearrange(crop_score, '(b n) 1 -> b n', b=B, n=N)
         return part_feat, heat_map, score
 # 这个网络结构用于cpc
-class HumanCentricCroppingModel_CPC(nn.Module):
+class GAFICModel_CPC(nn.Module):
     def __init__(self, loadweights=True, cfg=None):
-        super(HumanCentricCroppingModel_CPC, self).__init__()
+        super(GAFIC_CPC, self).__init__()
         if cfg is None:
             from config_CPC import cfg
         reduce_dim = cfg.reduced_dim
@@ -585,7 +585,7 @@ def partition_ce_loss(pre_patition, gt_partition):
 
 if __name__ == '__main__':
     device = torch.device('cuda:0')
-    net = HumanCentricCroppingModel(loadweights=True).to(device)
+    net = GAFICModel(loadweights=True).to(device)
     w,h = 256, 256
     x = torch.randn(2,3,h,w).to(device)
     boxes = torch.tensor([[64, 64, 223, 223],
