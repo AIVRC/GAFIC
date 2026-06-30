@@ -4,7 +4,7 @@ This is the official repository for the following paper:
 
 > **Global Attention-fused Image Cropping with Attention-guided and Global-aligned Crop Evaluator** <!--[[arxiv]](link)-->
 >
-> Haotian Yang, Zhile Yang, Mubai Li, Kin-Man Lam, Senior Member, IEEE, Xin Sun, Senior Member, IEEE<br>
+> Haotian Yang, Zhile Yang, Kin-Man Lam, Patrick Le Callet and Xin Sun<br>
 > 
 
 Our study focuses on image cropping which aims to  improve the aesthetic quality of an image by capturing important content. To this end, we propose Global Attention-Fused Image Cropping (GAFIC), a novel framework, to address the issues of coarse attention distribution and poor perception of regions near cropping boundaries during feature representation. As illustrated in the figure below, the proposed framework is composed of two key components: Attention-Guided Feature Fusion (AGFF) and Global-Aligned Crop Evaluator (GACE). AGFF generates one global feature to represent
