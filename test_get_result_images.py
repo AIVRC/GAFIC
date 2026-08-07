@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 
 from cropping_dataset import FCDBDataset, FLMSDataset, GAICDataset, generate_target_size_crop_mask
 from config_GAICD import cfg
-from cropping_model import HumanCentricCroppingModel
+from gafic_model import HumanCentricCroppingModel
 
 device = torch.device('cuda:{}'.format(cfg.gpu_id))
 torch.cuda.set_device(cfg.gpu_id)

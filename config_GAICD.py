@@ -39,21 +39,21 @@ class Config:
     # training
     training_set = 'GAICD' # ['GAICD', 'CPC']
     loss_type = ['L1Loss','RankLoss']
-    gpu_id = 0
-    num_workers = 4
+    gpu_id = 0  # 集群单卡 trial 只能用 cuda:0；本机多卡时再改成实际卡号
+    num_workers = 16
     only_human = False
     data_augmentation = True
     keep_aspect_ratio = True
 
-    use_partition_aware = False
+    use_partition_aware = True
     partition_aware_type = 9  # [0,1,2,9]
     concat_with_human   = True
     visualize_partition_feature = False
 
     use_content_preserve  = True
     only_content_preserve = False
-    content_preserve_type = 'conv'
-    content_loss_weight   = 1.
+    content_preserve_type = 'gcn'
+    content_loss_weight   = 0.5
     visualize_heat_map    = False
 
     use_rod_feature = True

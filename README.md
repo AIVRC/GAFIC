@@ -36,7 +36,7 @@ as well as their human bounding boxes under the folder
 
 2. Change the pathes to above datasets and annotation files in ``config_GAICD.py`` and ``config_CPC.py``.
 
-3. Run ``generate_pseudo_heatmap_GAFIC.py`` to generate pseudo heatmaps for GAICD or CPC dataset. 
+3. Run ``generate_heatmap.py`` to generate pseudo heatmaps for GAICD or CPC dataset. 
 
 <!-- 4. Install the RoI&RoDAlign libraries following the instruction of [GAICD](https://github.com/HuiZeng/Grid-Anchor-based-Image-Cropping-Pytorch). -->
 

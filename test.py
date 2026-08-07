@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 
 from cropping_dataset import FCDBDataset, FLMSDataset, GAICDataset, generate_target_size_crop_mask
 from config_GAICD import cfg
-from cropping_model import HumanCentricCroppingModel
+from gafic_model import HumanCentricCroppingModel
 
 
 device = torch.device('cuda:{}'.format(cfg.gpu_id))
@@ -50,27 +50,71 @@ def draw_red_box_on_image(image, box, output_path=None):
         img = Image.open(image)
     else:
         img = image
-        
+
     # 创建Draw对象
     draw = ImageDraw.Draw(img)
-    
+
     # 设置红色边框参数
     border_color = (255, 0, 0)  # 红色
     border_width = 3  # 边框宽度
     # print('box', box)
-   
-    
+
+
     # 绘制矩形框
     draw.rectangle(box, outline=border_color, width=border_width)
-    
-    # 添加描述文本（可选）
-    # text_position = (box[0], box[1] - 20)
-    # draw.text(text_position, "Detection", fill=border_color)
-    
+
     if output_path:
         img.save(output_path)
-    
+
     return img
+
+
+def save_qualitative_results(original_image, pred_box, gt_box, save_dir, tag):
+    """
+    保存定性结果（每张测试图生成4个文件）：
+      {tag}_original.jpg    —— 原图
+      {tag}_pred_best.jpg   —— 模型预测分数最高的候选框裁剪
+      {tag}_gt_best.jpg     —— 标签（GT）分数最高的候选框裁剪
+      {tag}_comparison.jpg  —— 对比图：红框=模型预测，绿框=GT
+    :param original_image: PIL Image（与原图同尺寸）
+    :param pred_box: (x1, y1, x2, y2) 模型预测最佳框（像素坐标）
+    :param gt_box:   (x1, y1, x2, y2) GT最佳框（像素坐标）
+    :param save_dir: 输出目录
+    :param tag: 文件名前缀
+    """
+    os.makedirs(save_dir, exist_ok=True)
+    im_w, im_h = original_image.size
+
+    def clamp_box(box):
+        """把框坐标裁剪到图像范围内，防止越界"""
+        x1 = max(0, min(int(box[0]), im_w - 1))
+        y1 = max(0, min(int(box[1]), im_h - 1))
+        x2 = max(0, min(int(box[2]), im_w))
+        y2 = max(0, min(int(box[3]), im_h))
+        return [x1, y1, x2, y2]
+
+    pred_box = clamp_box(pred_box)
+    gt_box   = clamp_box(gt_box)
+
+    # 1. 原图
+    original_image.save(os.path.join(save_dir, '{}_original.jpg'.format(tag)))
+
+    # 2. 模型预测最佳裁剪
+    if pred_box[2] > pred_box[0] and pred_box[3] > pred_box[1]:
+        pred_crop_img = original_image.crop(tuple(pred_box))
+        pred_crop_img.save(os.path.join(save_dir, '{}_pred_best.jpg'.format(tag)))
+
+    # 3. GT 最佳裁剪
+    if gt_box[2] > gt_box[0] and gt_box[3] > gt_box[1]:
+        gt_crop_img = original_image.crop(tuple(gt_box))
+        gt_crop_img.save(os.path.join(save_dir, '{}_gt_best.jpg'.format(tag)))
+
+    # 4. 对比图（红=预测，绿=GT）
+    cmp_img = original_image.copy()
+    draw = ImageDraw.Draw(cmp_img)
+    draw.rectangle(pred_box, outline=(255, 0, 0), width=3)   # 红框：模型预测
+    draw.rectangle(gt_box,   outline=(0, 255, 0), width=3)   # 绿框：GT
+    cmp_img.save(os.path.join(save_dir, '{}_comparison.jpg'.format(tag)))
 
 
 def compute_acc(gt_scores, pr_scores):
@@ -102,11 +146,11 @@ def compute_acc(gt_scores, pr_scores):
     return avg_acc4_5, avg_acc4_10
 
 def compute_iou_and_disp(gt_crop, pre_crop, im_w, im_h):
-    ''''
+    """
     :param gt_crop: [[x1,y1,x2,y2]]
     :param pre_crop: [[x1,y1,x2,y2]]
     :return:
-    '''
+    """
     gt_crop = gt_crop[gt_crop[:,0] >= 0]
     zero_t  = torch.zeros(gt_crop.shape[0])
     over_x1 = torch.maximum(gt_crop[:,0], pre_crop[:,0])
@@ -144,7 +188,11 @@ def evaluate_on_GAICD(model, only_human=True):
                         drop_last=False)
     device = next(model.parameters()).device
     timestamp_seconds = int(time.time())
-    #print("秒级时间戳:", timestamp_seconds)
+
+    # ===== 新增：定性结果输出目录（原图 / 预测最佳裁剪 / GT最佳裁剪 / 对比图）=====
+    qualitative_dir = './qualitative_results'
+    os.makedirs(qualitative_dir, exist_ok=True)
+
     with torch.no_grad():
         for batch_idx, batch_data in enumerate(tqdm(test_loader)):
             im        = batch_data[0].to(device)
@@ -160,26 +208,22 @@ def evaluate_on_GAICD(model, only_human=True):
 
             part_feat, heat_map, pre_scores = model(im, crop, humanbox, crop_mask, part_mask, heat_map.to(device))
             pre_scores = pre_scores.cpu().detach().numpy().reshape(-1)
-            output_pre_images = True
-            if output_pre_images:
-                # 获取预测分数最高的框
-                predicted_idx = np.argmax(pre_scores)
-                # 获取该框的坐标（归一化值）
-                pred_box = crop[0, predicted_idx].cpu().numpy()            
-                # 归一化坐标转像素坐标
-                pred_box_pixels = [
-                    int(pred_box[0]),
-                    int(pred_box[1]),
-                    int(pred_box[2]),
-                    int(pred_box[3])
-                ]
-                # 绘制并保存带框图片
-                original_image = denormalize_image(im[0])
-                draw_red_box_on_image(
-                    original_image, 
-                    pred_box_pixels,
-                    output_path=f"./pre_lable_images/image_with_box_{batch_idx}_{timestamp_seconds}.jpg"
-                )
+
+            # ===== 修改：保存定性结果（替代原来的 output_pre_images 红框逻辑）=====
+            original_image = denormalize_image(im[0])
+            tag = '{:04d}_{}'.format(batch_idx, timestamp_seconds)
+
+            # 模型预测分数最高的候选框
+            predicted_idx = int(np.argmax(pre_scores))
+            pred_box = crop[0, predicted_idx].cpu().numpy()
+
+            # GT 标签分数最高的候选框
+            gt_best_idx = int(np.argmax(scores))
+            gt_box = crop[0, gt_best_idx].cpu().numpy()
+
+            save_qualitative_results(original_image, pred_box, gt_box,
+                                     qualitative_dir, tag)
+            # ===== 修改结束 =====
 
             srcc_list.append(spearmanr(scores, pre_scores)[0])
             gt_scores.append(scores)
@@ -247,18 +291,22 @@ def evaluate_on_FCDB_and_FLMS(model, dataset='both', only_human=True):
             for batch_idx, batch_data in enumerate(tqdm(test_loader)):
                 im = batch_data[0].to(device)
                 gt_crop = batch_data[1]
-                part_mask = batch_data[2].to(device)
-                width = batch_data[3].item()
-                height = batch_data[4].item()
+                humanbox = batch_data[2].to(device)
+                part_mask = batch_data[3].to(device)
+                width = batch_data[4].item()
+                height = batch_data[5].item()
 
                 crop = np.zeros((len(pdefined_anchors), 4), dtype=np.float32)
                 crop[:, 0::2] = pdefined_anchors[:, 0::2] * im.shape[-1]
                 crop[:, 1::2] = pdefined_anchors[:, 1::2] * im.shape[-2]
                 crop_mask = generate_target_size_crop_mask(crop, im.shape[-1], im.shape[-2], 64, 64)
 
-                crop = torch.from_numpy(crop).unsqueeze(0).to(device)  # 1,n,4
+                crop = torch.from_numpy(crop).unsqueeze(0).to(device)
                 crop_mask = torch.from_numpy(crop_mask).unsqueeze(0).to(device)
-                part_feat, heat_map, scores = model(im, crop, crop_mask, part_mask)
+                # FCDB 没有 heat_map，生成与 crop_mask 空间尺寸一致的 dummy（模型内部处理分辨率）
+                _, _, H, W = crop_mask.shape
+                dummy_heat_map = torch.ones(1, 1, H, W).to(device)
+                part_feat, heat_map, scores = model(im, crop, humanbox, crop_mask, part_mask, dummy_heat_map)
                 # get best crop
                 scores = scores.reshape(-1).cpu().detach().numpy()
                 idx = np.argmax(scores)
@@ -316,18 +364,159 @@ def weight_translate():
 
 
 if __name__ == '__main__':
-    from config_GAICD import cfg
+    from config_GAICD import cfg as gaicd_cfg
+    from config_CPC import cfg as cpc_cfg
+
+    # Auto-discover experiments with checkpoints first
+    exp_root = gaicd_cfg.exp_root
+    all_candidates = []
+    if os.path.isdir(exp_root):
+        for subdir in sorted(os.listdir(exp_root)):
+            ckpt_dir = os.path.join(exp_root, subdir, 'checkpoints')
+            if os.path.isdir(ckpt_dir):
+                ckpt_files = [f for f in os.listdir(ckpt_dir) if f.endswith('.pth')]
+                if ckpt_files:
+                    # Auto-detect config from experiment name
+                    dataset = 'CPC' if subdir.startswith('CPC') else 'GAICD'
+                    cp_type = 'conv' if '-conv' in subdir else 'gcn'
+                    all_candidates.append((subdir, ckpt_dir, ckpt_files, dataset, cp_type))
+
+    if not all_candidates:
+        print(f'ERROR: No experiment with checkpoints found in {exp_root}')
+        print('Make sure you have trained the model first (train_GAFIC.py or train_on_CPC.py)')
+        exit(1)
+
+    # List all experiments
+    print('Available experiments with checkpoints:')
+    for name, ckpt_dir, files, dataset, cp_type in all_candidates:
+        print(f'  {name}: {len(files)} checkpoint(s)  [dataset={dataset}, content_preserve={cp_type}]')
+
+    # Pick the latest experiment (last by sorted name = latest repeat)
+    latest = all_candidates[-1]
+    latest_name, ckpt_dir, files, detected_dataset, detected_cp_type = latest
+    print(f'\nUsing experiment: {latest_name}')
+    print(f'Auto-detected config: dataset={detected_dataset}, content_preserve_type={detected_cp_type}')
+
+    # Load the correct config based on detected dataset
+    cfg = cpc_cfg if detected_dataset == 'CPC' else gaicd_cfg
     cfg.use_partition_aware = True
     cfg.partition_aware_type = 9
     cfg.use_content_preserve = True
-    cfg.content_preserve_type = 'gcn'
+    cfg.content_preserve_type = detected_cp_type
     cfg.only_content_preserve = False
 
     model = HumanCentricCroppingModel(loadweights=False, cfg=cfg)
+
+    # Choose checkpoint file
+    checkpoint_path = os.path.join(ckpt_dir, 'best-srcc.pth')
+    if not os.path.exists(checkpoint_path):
+        checkpoint_path = os.path.join(ckpt_dir, sorted(files)[-1])
+        print(f'best-srcc.pth not found, using: {os.path.basename(checkpoint_path)}')
+
+    print(f'Loading checkpoint: {checkpoint_path}')
+    raw_state_dict = torch.load(checkpoint_path, map_location='cpu')
+    model_keys = set(model.state_dict().keys())
+    ckpt_keys = set(raw_state_dict.keys())
+
+    # ===== Translate state_dict if architecture mismatch =====
+    new_state_dict = {}
+    missing_from_ckpt = []
+    for name in model_keys:
+        if name in raw_state_dict:
+            new_state_dict[name] = raw_state_dict[name]
+            continue
+
+        param = model.state_dict()[name]
+
+        # 1) content_preserve relation_encoder: gcn -> conv (or vice versa)
+        if name.startswith('content_preserve.relation_encoder.'):
+            layer_idx = int(name.split('.')[3])
+            if layer_idx == 0:
+                c = param.shape[0]
+                if 'content_preserve.relation_encoder.weight' in raw_state_dict:
+                    gcn_w = raw_state_dict['content_preserve.relation_encoder.weight']
+                    identity_3x3 = torch.zeros(c, c, 3, 3)
+                    for i in range(c):
+                        identity_3x3[i, i % gcn_w.shape[1], 1, 1] = 1.0
+                    if name.endswith('.weight'):
+                        new_state_dict[name] = identity_3x3
+                    else:
+                        new_state_dict[name] = torch.zeros(c)
+                    continue
+            elif layer_idx == 2:
+                c_out = param.shape[0]
+                if 'content_preserve.relation_encoder.weight' in raw_state_dict:
+                    gcn_w = raw_state_dict['content_preserve.relation_encoder.weight']
+                    conv1x1 = gcn_w.T[:c_out, :].unsqueeze(-1).unsqueeze(-1)
+                    if conv1x1.shape == tuple(param.shape):
+                        if name.endswith('.weight'):
+                            new_state_dict[name] = conv1x1
+                        else:
+                            new_state_dict[name] = torch.zeros(c_out)
+                        continue
+            # Fallback: init from scratch
+            if name.endswith('.weight'):
+                torch.nn.init.kaiming_normal_(param, mode='fan_out', nonlinearity='relu')
+            else:
+                torch.nn.init.zeros_(param)
+            new_state_dict[name] = param
+            continue
+
+        # 2) roi_feat_layer -> fusion_layer / roi_layer / rod_layer
+        if 'fusion_layer.' in name:
+            fidx = int(name.split('.')[2])
+            if fidx == 0 and 'roi_feat_layer.0.weight' in raw_state_dict:
+                old_name = name.replace('fusion_layer.0', 'roi_feat_layer.0')
+                if old_name in raw_state_dict:
+                    new_state_dict[name] = raw_state_dict[old_name]
+                    continue
+            if fidx == 2 and 'roi_feat_layer.3.weight' in raw_state_dict:
+                old_w = raw_state_dict['roi_feat_layer.3.weight']
+                new_conv_w = old_w.unsqueeze(-1).unsqueeze(-1)
+                if name.endswith('.weight') and new_conv_w.shape == tuple(param.shape):
+                    new_state_dict[name] = new_conv_w
+                    continue
+                if name.endswith('.bias'):
+                    new_state_dict[name] = torch.zeros(param.shape)
+                    continue
+
+        # 3) New roi_layer / rod_layer: init as near-identity 3x3 conv
+        if name.startswith('roi_layer.0.') or name.startswith('rod_layer.0.'):
+            if name.endswith('.weight'):
+                c = param.shape[0]
+                init_tensor = torch.zeros_like(param)
+                for i in range(c):
+                    init_tensor[i, i, 1, 1] = 1.0
+                new_state_dict[name] = init_tensor
+                continue
+            else:
+                new_state_dict[name] = torch.zeros_like(param)
+                continue
+
+        missing_from_ckpt.append(name)
+        new_state_dict[name] = param
+
+    # Report summary
+    extra_in_ckpt = sorted(ckpt_keys - set(new_state_dict.keys()) - {'roi_feat_layer.0.weight',
+                            'roi_feat_layer.0.bias', 'roi_feat_layer.3.weight',
+                            'roi_feat_layer.3.bias',
+                            'content_preserve.relation_encoder.phi.weight',
+                            'content_preserve.relation_encoder.theta.weight',
+                            'content_preserve.relation_encoder.weight'})
+    if missing_from_ckpt:
+        print(f'INFO: {len(missing_from_ckpt)} keys initialized (new layers):')
+        for n in missing_from_ckpt[:10]:
+            print(f'   {n}')
+    if extra_in_ckpt:
+        print(f'INFO: {len(extra_in_ckpt)} old keys skipped (no longer in model):')
+        for n in extra_in_ckpt[:10]:
+            print(f'   {n}')
+
+    model.load_state_dict(new_state_dict, strict=False)
     model = model.eval().to(device)
 
     evaluate_on_GAICD(model, only_human=False)
     # evaluate_on_GAICD(model, only_human=True)
     # evaluate_on_FCDB_and_FLMS(model, dataset='FCDB&FLMS', only_human=True)
-    # evaluate_on_FCDB_and_FLMS(model, dataset='FCDB', only_human=False)
-    # evaluate_on_FCDB_and_FLMS(model, dataset='FLMS', only_human=False)
+    evaluate_on_FCDB_and_FLMS(model, dataset='FCDB', only_human=False)
+    evaluate_on_FCDB_and_FLMS(model, dataset='FLMS', only_human=False)

@@ -17,9 +17,9 @@ import torchvision.transforms as transforms
 from PIL import Image
 import math
 
-from cropping_model import GAFICModel
-from cropping_model import score_regression_loss, score_rank_loss, \
-    score_weighted_regression_loss, listwise_view_ranking_loss
+from gafic_model import GAFICModel
+from gafic_model import score_regression_loss, score_rank_loss, \
+    score_weighted_regression_loss, listwise_view_ranking_loss, partition_ce_loss
 from cropping_dataset import GAICDataset
 from config_GAICD import cfg
 from test import evaluate_on_GAICD
@@ -162,7 +162,7 @@ class Trainer:
             score     = batch_data[6].to(device)
             # width     = batch_data[7].to(device)
             # height    = batch_data[8].to(device)
-            contain_human = (torch.count_nonzero(part_mask[0, 4]) > 0)
+            contain_human = (torch.count_nonzero(part_mask[:, 4]) > 0)
 
             random_ID = list(range(0, rois.shape[1]))
             random.shuffle(random_ID)
@@ -194,17 +194,19 @@ class Trainer:
             batch_score_loss += score_loss.item()
             loss = score_loss
 
-            # if cfg.use_content_preserve:
-            #     content_loss = self.l1_loss(pred_heat_map.reshape(-1), heat_map.reshape(-1))
-            #     loss += (content_loss * cfg.content_loss_weight)
-            #     batch_content_loss += content_loss.item()
-            # if contain_human:
+            if cfg.use_content_preserve:
+                content_loss = self.l1_loss(pred_heat_map.reshape(-1), heat_map.reshape(-1))
+                loss += (content_loss * cfg.content_loss_weight)
+                batch_content_loss += content_loss.item()
+            if contain_human and cfg.use_partition_aware:
+                partition_loss = partition_ce_loss(pre_patition, part_mask)
+                loss += partition_loss
             human_cnt += 1
             if human_cnt % cfg.visualize_freq == 0:
-                # if cfg.use_partition_aware and cfg.visualize_partition_feature:
-                self.visualize_partition_mask(im[0], pre_patition[0], part_mask[0])
-                # if cfg.use_content_preserve and cfg.visualize_heat_map:
-                self.visualize_heat_map(im[0], pred_heat_map[0], heat_map[0])
+                if cfg.use_partition_aware and cfg.visualize_partition_feature:
+                    self.visualize_partition_mask(im[0], pre_patition[0], part_mask[0])
+                if cfg.use_content_preserve and cfg.visualize_heat_map:
+                    self.visualize_heat_map(im[0], pred_heat_map[0], heat_map[0])
             batch_loss += loss.item()
             loss = loss / cfg.batch_size
             loss.backward()

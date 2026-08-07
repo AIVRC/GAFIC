@@ -41,7 +41,7 @@ class Config:
     training_set = 'CPC' # ['GAICD', 'CPC']
     loss_type = ['L1Loss','RankLoss']
     gpu_id = 0
-    num_workers = 2
+    num_workers = 16
     only_human = False
     data_augmentation = True
     keep_aspect_ratio = False
@@ -53,20 +53,20 @@ class Config:
     use_content_preserve  = True
     only_content_preserve = False
     content_preserve_type = 'gcn'
-    content_loss_weight   = 1.
+    content_loss_weight   = 0.5
     visualize_heat_map    = False
 
     use_rod_feature = True
     reduced_dim = 32
 
-    batch_size  = 16
+    batch_size  = 4
     lr_scheduler= 'cosine'
     max_epoch = 30
     lr_decay_epoch = [max_epoch+1]
     eval_freq = 1
 
     view_per_image = 16
-    lr = 1e-4
+    lr = 5e-5
     lr_decay = 0.1
     weight_decay = 1e-4
 
@@ -74,8 +74,8 @@ class Config:
     if only_human:
         display_freq = 10
     else:
-        display_freq = 100
-    visualize_freq = 100
+        display_freq = 200
+    visualize_freq = 200
 
     prefix = training_set
     if only_human:
